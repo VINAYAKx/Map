@@ -1,6 +1,13 @@
 # Map
 
-A first 3D viewer for the `.glb` maps in this repo (orbit, time of day, model report).
+A living city game map built on `city_test.glb`: lit windows, river, traffic, people,
+trees, day and night, sound, and orbit, fly and walk controls for touch and keyboard.
+
+## Play from a link (GitHub Pages)
+Settings > Pages > Source: "Deploy from a branch", branch `main`, folder `/ (root)`, Save.
+After a few minutes the game is at https://vinayakx.github.io/Map/
+
+The old single-model viewer is `viewer.html` (Codespaces only).
 
 ## Run in GitHub Codespaces
 1. Code > Codespaces > Create codespace on main.
