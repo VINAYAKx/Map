@@ -1,6 +1,7 @@
 // Traffic, people, trees, lamps, beacons and birds, all placed from the city geometry.
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {addStreets,addRoofs,leafTrees} from './streets.js';
 
 const rnd=(a,b)=>a+Math.random()*(b-a);
 
@@ -98,9 +99,9 @@ export function buildLife({groups,heightAt},low){
  people.list.forEach((_,i)=>person.setColorAt(i,col.setHSL(Math.random(),.45,rnd(.3,.6))));
 
  const spots=[...scatter(groups.forest,low?2500:6000),...scatter(groups.green,low?1500:3500)];
- const crown=instanced(new THREE.IcosahedronGeometry(2.6,0).scale(1,1.25,1).translate(0,5,0),lambert(0xffffff),spots.length,root);
- const trunk=instanced(new THREE.CylinderGeometry(.25,.35,3,5).translate(0,1.5,0),lambert(0x5a3f2a),spots.length,root);
- spots.forEach((p,i)=>{d.position.set(p.x,p.y,p.z);d.rotation.set(0,Math.random()*6,0);d.scale.setScalar(rnd(.7,1.4));d.updateMatrix();crown.setMatrixAt(i,d.matrix);trunk.setMatrixAt(i,d.matrix);crown.setColorAt(i,col.setHSL(rnd(.24,.34),.45,rnd(.2,.34)));});
+ leafTrees(root,spots,low);
+ addStreets(root,roads,segments([groups.avenue]),low);
+ addRoofs(root,groups.roof,low);
 
  const lampPos=[];
  for(const s of segments([groups.avenue]))for(let t=0;t<s.L;t+=28){const f=t/s.L;lampPos.push(s.A.x+(s.B.x-s.A.x)*f-(s.B.z-s.A.z)/s.L*s.width*.5,s.A.y+(s.B.y-s.A.y)*f+7,s.A.z+(s.B.z-s.A.z)*f+(s.B.x-s.A.x)/s.L*s.width*.5);}

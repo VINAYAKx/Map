@@ -4,11 +4,12 @@ import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
-import {buildCity,U} from './city.js';
+import {buildCity,buildBlock,U} from './city.js';
 import {buildLife} from './life.js';
 import {makeAudio} from './audio.js';
 import {makeControls} from './controls.js';
 
+const NY=new URLSearchParams(location.search).get('map')==='newyork';
 const $=id=>document.getElementById(id),mobile=matchMedia('(pointer:coarse)').matches;
 const canvas=$('c'),renderer=new THREE.WebGLRenderer({canvas,antialias:true});
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -41,9 +42,9 @@ let envRT,envHour=-9;
 function refreshEnv(){const next=pmrem.fromScene(envScene,0,1,200);scene.environment=next.texture;envRT?.dispose();envRT=next;}
 
 // hour, zenith, horizon, sun colour, sun power, fill, exposure
-const K=[[0,0x040920,0x17213f,0x9fb4ee,.45,.45,1.15],[5,0x0b1438,0x333a63,0x9fb4ee,.45,.45,1.15],[6.5,0x4a639f,0xf2a672,0xffb066,2,.7,1],[12,0x2f74d0,0xbcd6ee,0xfff4e0,2.8,1.1,.85],[17,0x3f66b0,0xf0c08a,0xffbd70,2.6,.8,.95],[18.6,0x35306e,0xef6a6a,0xff7440,1.3,.65,1.05],[20,0x0b1438,0x333a63,0x9fb4ee,.45,.45,1.15],[24,0x040920,0x17213f,0x9fb4ee,.45,.45,1.15]];
+const K=[[0,0x040920,0x17213f,0x9fb4ee,.45,.45,1.15],[5,0x0b1438,0x333a63,0x9fb4ee,.45,.45,1.15],[6.5,0x4a639f,0xf2a672,0xffb066,2,.7,1],[12,0x5b8fd6,0xc3d8ee,0xfff2dd,2.7,1.35,.95],[17,0x3f66b0,0xf0c08a,0xffbd70,2.6,.8,.95],[18.6,0x35306e,0xef6a6a,0xff7440,1.3,.65,1.05],[20,0x0b1438,0x333a63,0x9fb4ee,.45,.45,1.15],[24,0x040920,0x17213f,0x9fb4ee,.45,.45,1.15]];
 const cA=new THREE.Color(),cB=new THREE.Color(),mixC=(t,a,b,f)=>t.copy(cA.setHex(a)).lerp(cB.setHex(b),f);
-const sunDir=skyU.sunDir.value;let hour=18.2;
+const sunDir=skyU.sunDir.value;let hour=11;
 function setTime(h){
  hour=h=(h+24)%24;let i=0;while(i<K.length-2&&h>K[i+1][0])i++;
  const a=K[i],b=K[i+1],f=(h-a[0])/(b[0]-a[0]),L=THREE.MathUtils.lerp,S=THREE.MathUtils.smoothstep;
@@ -52,7 +53,7 @@ function setTime(h){
  sunDir.set(Math.cos(ang),Math.max(Math.sin(ang),.12),.4).normalize();
  U.night.value=Math.max(S(h,17.4,19.8),1-S(h,5,7));
  sun.color.copy(skyU.sunCol.value);sun.intensity=L(a[4],b[4],f);
- hemi.color.copy(skyU.top.value).lerp(skyU.hor.value,.5);hemi.groundColor.setHex(0x3a352c);hemi.intensity=L(a[5],b[5],f);
+ hemi.color.copy(skyU.top.value).lerp(skyU.hor.value,.5);hemi.groundColor.setHex(0x6d685e);hemi.intensity=L(a[5],b[5],f);
  renderer.toneMappingExposure=L(a[6],b[6],f);scene.fog.color.copy(skyU.hor.value);
  $('clock').textContent=String(Math.floor(h)).padStart(2,'0')+':'+String(Math.floor(h%1*60)).padStart(2,'0');$('time').value=h;
  if(Math.abs(h-envHour)>.25){envHour=h;refreshEnv();}
@@ -71,11 +72,17 @@ function applyQuality(){
 
 let life,controls,city,auto=false;const audio=makeAudio();
 async function start(){
- const gltf=await new GLTFLoader().loadAsync('./city_test.glb',e=>$('loading').textContent='Loading city… '+(e.loaded/1e6).toFixed(0)+' MB');
+ const gltf=await new GLTFLoader().loadAsync(NY?'./new_york_city.glb':'./city_test.glb',e=>$('loading').textContent='Loading city… '+(e.loaded/1e6).toFixed(0)+' MB');
  $('loading').textContent='Building streets…';await new Promise(r=>setTimeout(r,30));
- city=buildCity(gltf.scene);scene.add(city.root);
- life=buildLife(city,mobile);scene.add(life.root);
+ if(NY){
+  city=buildBlock(gltf.scene);scene.add(city.root);horizon.position.y=-.6;horizon.material.color.setHex(0x8d8a83);
+  life={update(){},stats:{},streetAt:()=>({x:city.street.x,z:city.street.z,yaw:0})};
+ }else{
+  city=await buildCity(gltf.scene);scene.add(city.root);
+  life=buildLife(city,mobile);scene.add(life.root);
+ }
  controls=makeControls(camera,canvas,city.heightAt,city.blocked,life.streetAt);controls.reset();
+ if(NY){camera.position.set(190,150,230);camera.lookAt(0,20,0);}
  applyQuality();addEventListener('resize',applyQuality);setTime(hour);$('loading').hidden=true;
  window.game={city,life,camera,controls,setTime,renderer,scene};
  const clock=new THREE.Clock();let frames=0,since=0;
@@ -90,7 +97,7 @@ async function start(){
   if(Math.abs(sc.right-span)>span*.1){Object.assign(sc,{left:-span,right:span,top:span,bottom:-span,near:10,far:4000});sc.updateProjectionMatrix();}
   sun.target.position.copy(focus);sun.position.copy(focus).addScaledVector(sunDir,1800);
   camera.near=THREE.MathUtils.clamp(alt*.03,.5,12);camera.updateProjectionMatrix();
-  scene.fog.density=alt>600?.00016:.00030;
+  scene.fog.density=alt>600?.00012:.00022;
   renderer.info.reset();
   bloom.enabled=U.night.value>.2;
   quality===0||(quality===1&&bloom.enabled)?composer.render():renderer.render(scene,camera);

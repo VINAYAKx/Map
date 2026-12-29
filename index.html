@@ -7,6 +7,7 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#0b1020;color:var(--fg);font:13px system-ui,sans-serif;overscroll-behavior:none}
 canvas{display:block;width:100%;height:100%;touch-action:none}
 button{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 11px;font:inherit;touch-action:none;user-select:none}
+a{color:var(--accent);padding:4px 0;margin-right:10px}
 button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
 .fixed{position:fixed}
 #menu{top:calc(10px + env(safe-area-inset-top,0px));right:10px}
@@ -27,7 +28,8 @@ input[type=range]{flex:1;min-width:0;accent-color:var(--accent)}
  <div class="row"><button data-mode="orbit" aria-pressed="true">Orbit</button><button data-mode="fly" aria-pressed="false">Fly</button><button data-mode="walk" aria-pressed="false">Walk</button><button id="reset">Reset</button></div>
  <div class="row"><input id="time" type="range" min="0" max="23.9" step="0.1" aria-label="Time of day"><span id="clock"></span></div>
  <div class="row"><button data-t="6.4">Dawn</button><button data-t="12.5">Day</button><button data-t="18.2">Dusk</button><button data-t="22">Night</button></div>
- <div class="row" style="opacity:.7;font-size:11px">City model “city test” by vanogetashvili, CC-BY-4.0 (modified). Map data © OpenStreetMap contributors.</div>
+ <div class="row"><a href="./index.html">My city</a> <a href="./index.html?map=newyork">New York block</a></div>
+ <div class="row" style="opacity:.7;font-size:11px">City model “city test” by vanogetashvili, CC-BY-4.0 (modified). Map data © OpenStreetMap contributors. New York City model and textures by golukumar, CC-BY-4.0.</div>
  <div class="row"><button id="auto" aria-pressed="false">Auto cycle</button><button id="sound" aria-pressed="false">Sound</button><button id="quality">Graphics</button></div>
 </div>
 <div class="fixed" id="stick" hidden><i></i></div>
