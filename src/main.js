@@ -58,6 +58,17 @@ function setTime(h){
 const draco=new DRACOLoader().setDecoderPath('/node_modules/three/examples/jsm/libs/draco/');
 const loader=new GLTFLoader().setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder);
 loader.register(p=>{p.textureLoader=new THREE.TextureLoader(p.options.manager);return{name:'img_textures'};});
+// Colour OpenStreetMap layers by name (the source has one plain material)
+const layer=(color,roughness,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness,side:THREE.DoubleSide});
+const LAYERS=[[/water/i,0x1e5f86,.12,.3],[/forest|vegetation/i,0x3f6b3a,.95],[/roof/i,0x8a4f43,.8],[/wall|building/i,0xcfc6b8,.75],[/road/i,0x33363c,.6],[/path|area/i,0x8d8a82,.9]];
+function paintLayers(root){
+ const made=new Map();
+ root.traverse(o=>{if(!o.isMesh||!/osm_|roads_/i.test(o.name))return;
+  const hit=LAYERS.find(l=>l[0].test(o.name));if(!hit)return;
+  if(!made.has(hit))made.set(hit,layer(...hit.slice(1)));
+  o.material=made.get(hit);});
+}
+
 let pivot,model,zUp=false,info='';
 
 function place(){
@@ -94,6 +105,7 @@ async function open(name,size,read){
    'Extensions: '+((gltf.parser.json.extensionsUsed||[]).join(', ')||'none'),
    'First mesh names: '+names.join(', ')].join('\n');
   $('report').textContent=info;
+  paintLayers(model);
   zUp=false;$('up').setAttribute('aria-pressed','false');
   pivot=new THREE.Group();pivot.add(model);scene.add(pivot);place();resetView();
   $('status').textContent='Loaded. Drag to orbit, pinch to zoom. If the map stands on its edge, tap Rotate Z-up.';
