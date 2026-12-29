@@ -19,20 +19,22 @@ input[type=range]{flex:1;min-width:0;accent-color:var(--accent)}
 #stick i{position:absolute;left:34px;top:34px;width:44px;height:44px;border-radius:50%;background:#ffffff66}
 #lift{right:14px;bottom:calc(24px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px}
 #loading{left:50%;top:50%;transform:translate(-50%,-50%);text-align:center}
+#brake{right:14px;bottom:calc(36px + env(safe-area-inset-bottom,0px));padding:18px 14px;border-radius:50px}
 [hidden]{display:none!important}
 </style>
 <canvas id="c"></canvas>
 <div class="fixed" id="stats">…</div>
 <button class="fixed" id="menu">Menu</button>
 <div class="fixed" id="panel">
- <div class="row"><button data-mode="orbit" aria-pressed="true">Orbit</button><button data-mode="fly" aria-pressed="false">Fly</button><button data-mode="walk" aria-pressed="false">Walk</button><button id="reset">Reset</button></div>
+ <div class="row"><button data-mode="orbit" aria-pressed="true">Orbit</button><button data-mode="fly" aria-pressed="false">Fly</button><button data-mode="walk" aria-pressed="false">Walk</button><button data-mode="drive" aria-pressed="false">Drive</button><button id="reset">Reset</button></div>
  <div class="row"><input id="time" type="range" min="0" max="23.9" step="0.1" aria-label="Time of day"><span id="clock"></span></div>
  <div class="row"><button data-t="6.4">Dawn</button><button data-t="12.5">Day</button><button data-t="18.2">Dusk</button><button data-t="22">Night</button></div>
  <div class="row"><a href="./index.html">My city</a> <a href="./index.html?map=newyork">New York block</a></div>
- <div class="row" style="opacity:.7;font-size:11px">City model “city test” by vanogetashvili, CC-BY-4.0 (modified). Map data © OpenStreetMap contributors. New York City model and textures by golukumar, CC-BY-4.0.</div>
+ <div class="row" style="opacity:.7;font-size:11px">City model “city test” by vanogetashvili, CC-BY-4.0 (modified). Map data © OpenStreetMap contributors. New York City model by golukumar, CC-BY-4.0.</div>
  <div class="row"><button id="auto" aria-pressed="false">Auto cycle</button><button id="sound" aria-pressed="false">Sound</button><button id="quality">Graphics</button></div>
 </div>
 <div class="fixed" id="stick" hidden><i></i></div>
+<button class="fixed" id="brake" hidden>Handbrake</button>
 <div class="fixed" id="lift" hidden><button id="rise">Up</button><button id="sink">Down</button></div>
 <div class="fixed" id="loading">Loading city…</div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
