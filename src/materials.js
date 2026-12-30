@@ -5,10 +5,11 @@ export const U = {night: {value: 0}, time: {value: 0}, noiseTex: {value: null}};
 
 const COMMON = `
 uniform float night, time; uniform sampler2D noiseTex; varying vec3 vW;
-float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+float h21(vec2 p){ return h31(p.xyx); }
 // exact coverage of a repeating stripe [0,w) with period p over a filter width fw
 float pint(float x,float p,float w){ return floor(x/p)*w+min(mod(x,p),w); }
-float cov(float x,float p,float w,float fw){ fw=max(fw,.001); return clamp((pint(x+fw*.5,p,w)-pint(x-fw*.5,p,w))/fw,0.,1.); }
+float cov(float x,float p,float w,float fw){ fw=max(fw,.001); float a=x-fw*.5; a-=floor(a/p)*p; return clamp((pint(a+fw,p,w)-pint(a,p,w))/fw,0.,1.); }
 vec4 nz(vec2 m){ return texture2D(noiseTex,m); }
 `;
 
@@ -21,7 +22,6 @@ function surface(key, body, {extraVert = '', extraVar = '', assign = '', env = 1
     s.fragmentShader = COMMON + extraVar + s.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
       vec3 sCol=vec3(.2), sEmit=vec3(0.), sTilt=vec3(0.); float sRough=.9, sMetal=0.;
-      vec3 faceN=normalize(cross(dFdx(vW),dFdy(vW)));
       { ${body} }
       diffuseColor.rgb=sCol;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=sRough;')
@@ -35,8 +35,9 @@ function surface(key, body, {extraVert = '', extraVar = '', assign = '', env = 1
 
 // Buildings and roofs share one material. building = style, base height, building height, seed.
 export const buildingMaterial = () => surface('building', `
+  vec3 faceN=normalize(vFace); if(dot(faceN,cameraPosition-vW)<0.) faceN=-faceN;
   float roof=smoothstep(.75,.9,abs(faceN.y));
-  float up=vW.y-vB.y, seed=vB.w, st=floor(vB.x+.5);
+  float up=vW.y-vB.y, id=floor(vB.w+.5), seed=id/997., st=floor(vB.x+.5);
   vec3 T=normalize(vec3(faceN.z,0.,-faceN.x)+vec3(1e-5,0.,0.));
   float u=dot(vW.xz,T.xz);
   float fu=fwidth(u)+1e-4, fv=fwidth(vW.y)+1e-4;
@@ -93,9 +94,9 @@ export const buildingMaterial = () => surface('building', `
   float room= hp.z>box.z-.03?.55 : (hp.y<.03?.2 : (hp.y>box.y-.03?.85:.34));
   room*=1.-.4*hp.z/box.z;
   if(hp.z>box.z-.03 && fu<.04) room*=.55+.45*step(.35,h21(floor(vec2(hp.x/1.1,hp.y/1.4))+cell));  // furniture
-  float rnd=h21(cell+seed*57.);
+  float rnd=h31(vec3(cell,id));
   float lit=step(podium?.35:.68,rnd);
-  vec3 lamp=h21(cell.yx+seed)<.72?vec3(1.,.62,.28):vec3(.62,.76,1.);
+  vec3 lamp=h31(vec3(cell.yx,id+7.))<.72?vec3(1.,.62,.28):vec3(.62,.76,1.);
   vec3 inside=mix(vec3(.62),vec3(room*1.5),detail)*lamp;
   float glass=win*(1.-mull);
 
@@ -131,7 +132,7 @@ export const buildingMaterial = () => surface('building', `
   // contact darkening at street level
   float ao=mix(.42,1.,smoothstep(0.,5.,up)); col*=mix(ao,1.,roof);
   sCol=col;
-`, {extraVar: 'varying vec4 vB;\n', extraVert: 'attribute vec4 building; varying vec4 vB;\n', assign: 'vB=building;', env: 1.25});
+`, {extraVar: 'varying vec4 vB; varying vec3 vFace;\n', extraVert: 'attribute vec4 building; varying vec4 vB; varying vec3 vFace;\n', assign: 'vB=building; vFace=mat3(modelMatrix)*normal;', env: 1.25});
 
 const asphaltBody = `
   vec4 n1=nz(vW.xz/7.), n2=nz(vW.xz/83.), n3=nz(vW.xz/1.9);
@@ -142,24 +143,24 @@ const asphaltBody = `
   float puddle=smoothstep(.56,.68,n2.g*.7+n1.g*.3);
   float rough=.78+.14*n3.r;
   if(width>.5){
-    float lanes=max(1.,floor(width/3.2+.5)), lw=width/lanes, x=mod(lat+width*.5,lw)-lw*.5;
+    float lanes=max(1.,floor(width/3.2+.513)), lw=width/lanes, x=mod(lat+width*.5,lw)-lw*.5;
     float track=exp(-pow((abs(x)-.78)/.3,2.));
     col*=1.-.22*track; rough-=.2*track;
     puddle=max(puddle,smoothstep(.72,.95,abs(lat)/(width*.5))*smoothstep(.45,.6,n2.g));   // gutters
     float dA=vJ.x>.5?along:1e4, dB=vJ.y>.5?len-along:1e4, dj=min(dA,dB);
     float body=step(8.5,dj);
     float dash=cov(along,7.,3.,fa);
-    float lane=cov(lat+width*.5+.07,lw,.14,fl)*step(abs(lat),width*.5-lw*.5)*dash*body*step(5.,width);
-    float edgeL=cov(abs(lat)-(width*.5-.45),50.,.14,fl)*step(6.5,width)*body;
+    float lane=cov(lat+width*.5+.07,lw,.14,fl)*step(abs(lat),width*.5-lw*.5)*dash*body*step(4.93,width);
+    float edgeL=cov(abs(lat)-(width*.5-.45),50.,.14,fl)*step(6.43,width)*body;
     float wear=.55+.45*n1.r;
     col=mix(col,vec3(.55,.55,.52),max(lane,edgeL)*wear); rough=mix(rough,.6,max(lane,edgeL));
     // zebra crossing and amber box junction
-    float zone=step(4.8,dj)*step(dj,7.8)*step(abs(lat),width*.5-.4)*step(14.,len)*step(5.,width);
+    float zone=step(4.8,dj)*step(dj,7.8)*step(abs(lat),width*.5-.4)*step(14.,len)*step(4.93,width);
     float zebra=cov(lat+width*.5,1.1,.55,fl)*zone;
     col=mix(col,vec3(.42,.19,.055),zebra*wear);
     float hatch=max(cov(lat+along,1.5,.17,fl+fa),cov(lat-along,1.5,.17,fl+fa));
     float frame=max(cov(dj-.15,100.,.22,fa),cov(dj-4.3,100.,.22,fa));
-    float boxz=step(dj,4.5)*step(abs(lat),width*.5-.3)*step(7.,width)*step(14.,len);
+    float boxz=step(dj,4.5)*step(abs(lat),width*.5-.3)*step(6.93,width)*step(14.,len);
     col=mix(col,vec3(.5,.27,.035),max(hatch,frame)*boxz*wear);
     float tar=cov(along+n2.r*9.,23.,.08,fa)*near; col*=1.-.5*tar;
   }

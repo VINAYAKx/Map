@@ -32,10 +32,10 @@ function tagBuildings(geos) {
     verts[g].forEach((v, i) => {
       const r = find(v), [x, z] = at.get(r), h = hi.get(r) - lo.get(r);
       const frac = n => n - Math.floor(n);
-      const seed = frac(Math.sin(Math.floor(x/8)*12.9898 + Math.floor(z/8)*78.233)*43758.5453);
-      const pick = frac(seed*91.7);
+      const rand = frac(Math.sin(Math.floor(x/8)*12.9898 + Math.floor(z/8)*78.233)*43758.5453);
+      const pick = frac(rand*91.7);
       const style = h > 70 ? (pick < .55 ? 0 : pick < .75 ? 5 : 1) : h > 35 ? [0,1,3,5,1,2][pick*6|0] : [1,2,2,3,4,4,2,1,5,0][pick*10|0];
-      out.set([style, lo.get(r), h, seed], i*4);
+      out.set([style, lo.get(r), h, Math.floor(rand*997)], i*4);   // whole-number seed
     });
     geo.setAttribute('building', new THREE.BufferAttribute(out, 4));
   });
