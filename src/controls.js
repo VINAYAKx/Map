@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {FIXED_DT, makeWalker, stepWalker, makeCar, stepCar, bumpCars, CAR} from './physics.js';
+import {poseWheels} from './traffic.js';
 
-export function makeControls(camera, canvas, {world, heightAt, streetAt, car, traffic = () => []}) {
+export function makeControls(camera, canvas, {world, heightAt, streetAt, car, traffic = () => [], night = {value: 0}}) {
   const orbit = new OrbitControls(camera, canvas);
   Object.assign(orbit, {enableDamping: true, maxPolarAngle: Math.PI*.47, minDistance: 30, maxDistance: 4500, autoRotate: true, autoRotateSpeed: .35});
   orbit.addEventListener('start', () => orbit.autoRotate = false);
@@ -28,7 +29,7 @@ export function makeControls(camera, canvas, {world, heightAt, streetAt, car, tr
     const from = mode === 'drive' ? new THREE.Vector3(body.x, body.y, body.z) : mode === 'walk' ? camera.position.clone() : orbit.target.clone();
     mode = next; orbit.enabled = next === 'orbit'; acc = 0; vel.set(0, 0, 0);
     yaw = Math.atan2(-dir.x, -dir.z); pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
-    car.visible = next === 'drive';
+    car.visible = next === 'drive'; car.userData.beam.visible = false;
     if (next === 'walk' || next === 'drive') {
       const s = streetAt(from) ?? {x: from.x, z: from.z, yaw: 0}, y = world.ground(s.x, s.z).y;
       if (next === 'walk') { walker = makeWalker(s.x, y, s.z); prev = {...walker}; yaw = s.yaw + Math.PI; pitch = 0; }
@@ -56,7 +57,7 @@ export function makeControls(camera, canvas, {world, heightAt, streetAt, car, tr
     acc += Math.min(dt, .25);
     while (acc >= FIXED_DT) {
       if (mode === 'walk') { prev = {...walker}; stepWalker(world, walker, wx*4.5*run, wz*4.5*run); }
-      else { prev = {...body}; stepCar(world, body, {throttle: THREE.MathUtils.clamp(fwd, -1, 1), steer: THREE.MathUtils.clamp(side, -1, 1), handbrake: brake || keys.has('Space')}); bumpCars(body, traffic()); world.collide(body, 1.05, body.y - CAR.rest, body.y + .9); }
+      else { prev = {...body}; stepCar(world, body, {throttle: THREE.MathUtils.clamp(fwd, -1, 1), steer: THREE.MathUtils.clamp(side, -1, 1), handbrake: brake || keys.has('Space')}); bumpCars(body, traffic(), 2.4, world); }
       acc -= FIXED_DT;
     }
     const a = acc/FIXED_DT, L = THREE.MathUtils.lerp;
@@ -68,7 +69,15 @@ export function makeControls(camera, canvas, {world, heightAt, streetAt, car, tr
     }
     const x = L(prev.x, body.x, a), y = L(prev.y, body.y, a), z = L(prev.z, body.z, a), h = L(prev.yaw, body.yaw, a);
     car.position.set(x, y - CAR.rest, z); car.rotation.set(-L(prev.pitch, body.pitch, a), h, -L(prev.roll, body.roll, a), 'YXZ');
-    car.userData.mats.tail.emissiveIntensity = fwd < 0 || brake ? 4 : .4;
+    poseWheels(car, L(prev.steer, body.steer, a), L(prev.spin, body.spin, a), body.comp);
+    const dark = night.value, {mats, beam} = car.userData;
+    mats.tail.emissiveIntensity = fwd < 0 || brake ? 4 : .4 + dark*1.6; mats.head.emissiveIntensity = dark*6;
+    // lay the beam along the road just ahead of the car
+    beam.visible = dark > .15; beam.material.opacity = dark*.3;
+    if (beam.visible) {
+      const fx = Math.sin(h), fz = Math.cos(h), at = d => world.ground(x + fx*d, z + fz*d, y).y, y4 = at(4), y14 = at(14);
+      beam.position.set(x + fx*9.5, (y4 + y14)/2 + .2, z + fz*9.5); beam.rotation.set(-THREE.MathUtils.clamp(Math.atan2(y14 - y4, 10), -.2, .2), h, 0);
+    }
     // spring-arm camera: ease behind the car, pull in as soon as a wall is in the way
     if (!look) lookOffset *= Math.exp(-1.5*dt);
     camYaw += Math.atan2(Math.sin(h - camYaw), Math.cos(h - camYaw))*(1 - Math.exp(-4*dt));
@@ -76,7 +85,7 @@ export function makeControls(camera, canvas, {world, heightAt, streetAt, car, tr
     const clear = world.raycast(pivot, want), target = Math.max(1.2, 8.5*clear - .5);
     if (target < boom) { boom = target; boomV = 0; } else { const w = 5; boomV += ((target - boom)*w*w - 2*w*boomV)*Math.min(dt, .05); boom += boomV*Math.min(dt, .05); }
     const f = boom/8.5;
-    camera.position.set(pivot.x + (want.x - pivot.x)*f, pivot.y + (want.y - pivot.y)*f, pivot.z + (want.z - pivot.z)*f);
+    camera.position.set(pivot.x + (want.x - pivot.x)*f, pivot.y + (want.y - pivot.y)*(.55 + .45*f), pivot.z + (want.z - pivot.z)*f);
     camera.lookAt(x + Math.sin(h)*3, y + 1, z + Math.cos(h)*3);
     return focus.set(x, y - CAR.rest, z);
   }

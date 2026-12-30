@@ -14,19 +14,27 @@ function profile(points, width, arches = []) {
   return new THREE.ExtrudeGeometry(s, {depth: width - .12, bevelEnabled: true, bevelThickness: .06, bevelSize: .05, bevelSegments: 1, curveSegments: 5})
     .translate(0, 0, -(width - .12)/2).rotateY(-Math.PI/2);
 }
-export function carParts() {
-  const body = profile([[-2.25,.34], [2.25,.34], [2.3,.66], [2.12,.82], [1.05,.95], [-1.5,1.0], [-2.2,.94], [-2.3,.6]], 1.86, [[-1.4,.43], [1.4,.43]]);
-  const glass = profile([[-1.55,.97], [1.05,.93], [.45,1.4], [-.95,1.43]], 1.66);
-  const roof = profile([[-.98,1.41], [.47,1.38], [.3,1.5], [-.8,1.52]], 1.6);
-  const paint = mergeGeometries([body, roof, box(.2, .12, .12, -1, 1.02, .8), box(.2, .12, .12, 1, 1.02, .8)].map(g => g.index ? g.toNonIndexed() : g));
-  const wheels = [], hubs = [];
-  for (const x of [-.82, .82]) for (const z of [-1.4, 1.4]) {
-    wheels.push(new THREE.CylinderGeometry(.34, .34, .25, 16).rotateZ(Math.PI/2).translate(x, .34, z));
-    hubs.push(new THREE.CylinderGeometry(.19, .19, .27, 8).rotateZ(Math.PI/2).translate(x, .34, z));
-  }
-  return {paint, glass, tyre: mergeGeometries(wheels), hub: mergeGeometries(hubs),
+const WHEELS = [[-.87, 1.4], [.87, 1.4], [-.87, -1.4], [.87, -1.4]];   // x, z: front pair first
+const tyreGeo = () => new THREE.CylinderGeometry(.34, .34, .25, 16).rotateZ(Math.PI/2);
+const hubGeo = () => mergeGeometries([new THREE.CylinderGeometry(.09, .09, .28, 10).rotateZ(Math.PI/2), ...[0, 1, 2].map(i => box(.268, .055, .46).rotateX(i*Math.PI/3))]);
+// Pull the cabin sides in towards the roof and round off nose and tail, so it does not read as boxes.
+function shape(g) {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i)*(1 - Math.max(0, p.getY(i) - .95)*.34)*(1 - Math.max(0, Math.abs(p.getZ(i)) - 1.6)*.13));
+  g.computeVertexNormals(); return g;
+}
+export function carParts(withWheels = true) {
+  const body = shape(profile([[-2.25,.34], [2.25,.34], [2.3,.66], [2.12,.82], [1.05,.95], [-1.5,1.0], [-2.2,.94], [-2.3,.6]], 1.86, [[-1.4,.43], [1.4,.43]]));
+  const glass = shape(profile([[-1.55,.97], [1.05,.93], [.45,1.4], [-.95,1.43]], 1.66));
+  const roof = shape(profile([[-.98,1.41], [.47,1.38], [.3,1.5], [-.8,1.52]], 1.66));
+  const paint = mergeGeometries([body, roof, box(.2, .12, .12, -.98, 1.02, .8), box(.2, .12, .12, .98, 1.02, .8)].map(g => g.index ? g.toNonIndexed() : g));
+  // dark plastic: bumpers, grille, sills. Bright metal: number plates and exhaust tips.
+  const dark = [box(1.72, .2, .14, 0, .47, -2.31), box(1.72, .2, .14, 0, .47, 2.29), box(.7, .14, .05, 0, .68, 2.33), box(1.9, .09, 1.9, 0, .38, 0)];
+  const metal = [box(.52, .13, .02, 0, .5, -2.39), box(.52, .11, .02, 0, .47, 2.37), ...[-.55, .55].map(x => new THREE.CylinderGeometry(.055, .055, .14, 8).rotateX(Math.PI/2).translate(x, .36, -2.34))];
+  if (withWheels) for (const [x, z] of WHEELS) { dark.push(tyreGeo().translate(x, .34, z)); metal.push(hubGeo().translate(x, .34, z)); }
+  return {paint, glass, tyre: mergeGeometries(dark), hub: mergeGeometries(metal),
     head: mergeGeometries([box(.42, .13, .06, -.6, .7, 2.3), box(.42, .13, .06, .6, .7, 2.3)]),
-    tail: mergeGeometries([box(.46, .12, .06, -.6, .76, -2.34), box(.46, .12, .06, .6, .76, -2.34)])};
+    tail: mergeGeometries([box(.42, .12, .06, -.6, .76, -2.34), box(.42, .12, .06, .6, .76, -2.34), box(.78, .035, .04, 0, .8, -2.34)])};
 }
 export function carMaterials() {
   return {paint: new THREE.MeshStandardMaterial({color: 0xffffff, roughness: .24, metalness: .65}),
@@ -37,10 +45,23 @@ export function carMaterials() {
     tail: new THREE.MeshStandardMaterial({color: 0x300404, emissive: 0xff1408, emissiveIntensity: .3})};
 }
 export function makePlayerCar() {
-  const parts = carParts(), mats = carMaterials(), g = new THREE.Group();
+  const parts = carParts(false), mats = carMaterials(), g = new THREE.Group();
   mats.paint.color.setHex(0x8a1712);
-  for (const k in parts) { const m = new THREE.Mesh(parts[k], mats[k]); m.castShadow = true; g.add(m); }
-  g.userData.mats = mats; return g;
+  const mesh = (geo, mat, parent) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; parent.add(m); };
+  for (const k in parts) mesh(parts[k], mats[k], g);
+  const wheels = WHEELS.map(([x, z]) => { const w = new THREE.Group(); w.position.set(x, .34, z); w.rotation.order = 'YXZ'; mesh(tyreGeo(), mats.tyre, w); mesh(hubGeo(), mats.hub, w); g.add(w); return w; });
+  // headlight beam: a soft patch on the road, placed by the controls, shown at night
+  const beam = new THREE.Mesh(new THREE.PlaneGeometry(8, 17).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color: 0xfff0cc, map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false}));
+  beam.rotation.order = 'YXZ'; beam.visible = false;
+  Object.assign(g.userData, {mats, wheels, beam}); return g;
+}
+// Roll all four wheels, give the front pair Ackermann angles and let each ride on its own spring.
+export function poseWheels(car, steer, spin, comp) {
+  const L = 2.8, t = Math.tan(steer);
+  car.userData.wheels.forEach((w, i) => {
+    w.rotation.x = spin; w.rotation.y = i < 2 ? -Math.atan(L*t / (L + WHEELS[i][0]*t)) : 0;
+    w.position.y = .34 + comp[i ^ 1];                       // the physics lists left before right
+  });
 }
 
 function buckets(segs) {
@@ -99,6 +120,9 @@ export function buildTraffic({roads, walkways, lampHeads, roofGeo, heightAt}, lo
   const glow = glowTexture();
   const lamps = points(lampHeads.length/3, 0xffa048, 5, root, glow);
   if (lampHeads.length) lamps.geometry.setAttribute('position', new THREE.Float32BufferAttribute(lampHeads, 3));
+  const pools = inst(new THREE.PlaneGeometry(17, 17).rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color: 0xff9a40, map: glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false}), lampHeads.length/3);
+  for (let i = 0; i < pools.count; i++) { d.position.set(lampHeads[i*3], lampHeads[i*3+1] - 6.84, lampHeads[i*3+2]); d.updateMatrix(); pools.setMatrixAt(i, d.matrix); }
+  pools.receiveShadow = false;
   const tall = new Map(), r = roofGeo?.attributes.position.array ?? [];
   for (let i = 0; i < r.length; i += 3) { if (r[i+1] - heightAt(r[i], r[i+2]) < 90) continue; const k = Math.round(r[i]/70) + ',' + Math.round(r[i+2]/70), b = tall.get(k); if (!b || b[1] < r[i+1]) tall.set(k, [r[i], r[i+1]+3, r[i+2]]); }
   const beacons = points(tall.size, 0xff3020, 6, root, glow, true);
@@ -118,6 +142,6 @@ export function buildTraffic({roads, walkways, lampHeads, roofGeo, heightAt}, lo
       for (let i = 0; i < birds.count; i++) { const f = Math.floor(i/15), a = t*.07*(f%2 ? 1 : -1) + f*2.1 + (i%15)*.035, rad = 170 + f*90 + (i%5)*7;
         d.position.set(focus.x + Math.cos(a)*rad, 120 + f*25 + Math.sin(t*.7+i)*5, focus.z + Math.sin(a)*rad); d.rotation.set(0, -a + (f%2 ? 0 : Math.PI), 0); d.scale.set(1, 1 + Math.sin(t*9 + i*1.7)*2.5, 1); d.updateMatrix(); birds.setMatrixAt(i, d.matrix); }
       birds.instanceMatrix.needsUpdate = true;
-      lamps.visible = night > .15; lamps.material.opacity = night; beacons.visible = night > .15 && Math.sin(t*3) > 0;
+      lamps.visible = pools.visible = night > .15; lamps.material.opacity = night; pools.material.opacity = night*.3; beacons.visible = night > .15 && Math.sin(t*3) > 0;
     }};
 }

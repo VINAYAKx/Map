@@ -74,6 +74,17 @@ export function createWorld({walls, surfaces = [], heightAt = () => 0}) {
     return hit;
   }
 
+  // How far a vertical capsule is inside the nearest wall (0 = clear).
+  function overlap(x, z, r, y0, y1) {
+    let worst = 0;
+    for (const s of wallGrid.at(x, z) ?? []) {
+      if (s.y1 <= y0 + STEP_HEIGHT || s.y0 >= y1) continue;
+      const dx = s.bx - s.ax, dz = s.bz - s.az, t = clamp(((x-s.ax)*dx + (z-s.az)*dz) / (dx*dx + dz*dz || 1), 0, 1);
+      worst = Math.max(worst, r - Math.hypot(x - s.ax - dx*t, z - s.az - dz*t));
+    }
+    return worst;
+  }
+
   // Fraction of the way from a to b before the first wall (1 = clear).
   function raycast(a, b) {
     let best = 1;
@@ -87,24 +98,27 @@ export function createWorld({walls, surfaces = [], heightAt = () => 0}) {
     }
     return best;
   }
-  return {ground, collide, raycast};
+  return {ground, collide, overlap, raycast};
 }
 
 export function makeWalker(x, y, z) { return {x, y, z, vx: 0, vy: 0, vz: 0, surface: 'concrete'}; }
 export function stepWalker(world, p, wishX, wishZ, dt = FIXED_DT) {
   const R = .4, g = SURFACE[p.surface], k = 1 - Math.exp(-g.grip * dt);
   p.vx += (wishX - p.vx) * k; p.vz += (wishZ - p.vz) * k;
+  const under = world.ground(p.x, p.z, p.y); p.surface = under.type;
+  if (p.y > under.y + STEP_HEIGHT) { p.vy -= 9.81 * dt; p.y = Math.max(under.y, p.y + p.vy * dt); }
+  else { p.vy = 0; p.y += (under.y - p.y) * Math.min(1, 18 * dt); }
   const n = Math.max(1, Math.ceil(Math.hypot(p.vx, p.vz) * dt / (R * .5)));   // sub-steps stop tunnelling
   for (let i = 0; i < n; i++) {
     const ox = p.x, oz = p.z;
     p.x += p.vx * dt / n; p.z += p.vz * dt / n;
     world.collide(p, R, p.y, p.y + 1.8);
     const rise = world.ground(p.x, p.z, p.y).y - p.y;
-    if (rise > STEP_HEIGHT + Math.hypot(p.x-ox, p.z-oz) && rise > .9) { p.x = ox; p.z = oz; p.vx = p.vz = 0; } // too steep
+    const steep = rise > STEP_HEIGHT + Math.hypot(p.x-ox, p.z-oz) && rise > .9;
+    // a gap narrower than the body cannot be solved by pushing, so stay where we were
+    const squeezed = world.overlap(p.x, p.z, R, p.y, p.y + 1.8) > .02 && world.overlap(ox, oz, R, p.y, p.y + 1.8) <= .02;
+    if (steep || squeezed) { p.x = ox; p.z = oz; p.vx = p.vz = 0; }
   }
-  const gr = world.ground(p.x, p.z, p.y); p.surface = gr.type;
-  if (p.y > gr.y + STEP_HEIGHT) { p.vy -= 9.81 * dt; p.y = Math.max(gr.y, p.y + p.vy * dt); }
-  else { p.vy = 0; p.y += (gr.y - p.y) * Math.min(1, 18 * dt); }
 }
 
 // Four spring-damper wheels for ride, two slipping axles for handling.
@@ -154,30 +168,59 @@ export function stepCar(world, c, input, dt = FIXED_DT) {
   const nfx = Math.sin(c.yaw), nfz = Math.cos(c.yaw);
   c.vx = nfx*u - nfz*v; c.vz = nfz*u + nfx*v;
   c.spin += u/C.wheel*dt;
-  // continuous collision: sub-step so the car never moves more than half a radius at once
-  const R = 1.05, n = Math.max(1, Math.ceil(Math.hypot(c.vx, c.vz)*dt / (R*.4)));
-  for (let k = 0; k < n; k++) {
-    c.x += c.vx*dt/n; c.z += c.vz*dt/n;
-    for (const off of [1.15, 0, -1.15]) {
-      const q = {x: c.x + Math.sin(c.yaw)*off, z: c.z + Math.cos(c.yaw)*off, vx: c.vx, vz: c.vz}, ox = q.x, oz = q.z;
-      const hit = world.collide(q, R, c.y - C.rest, c.y + .9);
-      if (!hit) continue;
-      c.x += q.x - ox; c.z += q.z - oz; c.vx = q.vx; c.vz = q.vz;
-      c.r += clamp(off*(hit.nx*Math.cos(c.yaw) - hit.nz*Math.sin(c.yaw))*hit.speed*.02, -.6, .6);
-    }
-  }
+  // ride height first, so walls are tested against the height the car ends the step at
   c.y += c.vy*dt;
   const floor = world.ground(c.x, c.z, c.y - C.rest).y + .12;
   if (c.y < floor) { c.y = floor; c.vy = Math.max(c.vy, 0); }
+  // continuous collision: sub-step so the car never moves more than half a radius at once
+  const n = Math.max(1, Math.ceil(Math.hypot(c.vx, c.vz)*dt / (BODY.radius*.4)));
+  for (let k = 0; k < n; k++) {
+    c.x += c.vx*dt/n; c.z += c.vz*dt/n;
+    pushCar(world, c);
+  }
+  keepClear(world, c);
+}
+
+// The car's collision shape: three circles along its length.
+const BODY = {radius: 1.05, offsets: [1.15, 0, -1.15], top: 1};
+const span = c => [c.y - CAR.rest, c.y + BODY.top];
+function pushCar(world, c) {
+  // pushing one end out can push the other in, so repeat until all three are clear
+  for (let pass = 0; pass < 4; pass++) {
+    let moved = false;
+    for (const off of BODY.offsets) {
+      const q = {x: c.x + Math.sin(c.yaw)*off, z: c.z + Math.cos(c.yaw)*off, vx: c.vx, vz: c.vz}, ox = q.x, oz = q.z;
+      const hit = world.collide(q, BODY.radius, ...span(c));
+      if (!hit) continue;
+      moved = true;
+      c.x += q.x - ox; c.z += q.z - oz; c.vx = q.vx; c.vz = q.vz;
+      c.r += clamp(off*(hit.nx*Math.cos(c.yaw) - hit.nz*Math.sin(c.yaw))*hit.speed*.02, -.6, .6);
+    }
+    if (!moved) break;
+  }
+}
+// Deepest any part of the car is inside a wall.
+export function carOverlap(world, c) {
+  return Math.max(...BODY.offsets.map(off => world.overlap(c.x + Math.sin(c.yaw)*off, c.z + Math.cos(c.yaw)*off, BODY.radius, ...span(c))));
+}
+// Never leave the car inside a wall: a turn or squeeze that pushing cannot solve is undone.
+function keepClear(world, c) {
+  if (carOverlap(world, c) <= .03) { c.safe = {x: c.x, z: c.z, yaw: c.yaw}; return; }
+  const s = c.safe;
+  if (!s || Math.hypot(s.x - c.x, s.z - c.z) > 3 || carOverlap(world, {...c, ...s}) > .03) return;
+  c.x = s.x; c.z = s.z; c.yaw = s.yaw; c.vx = c.vz = c.r = 0;
 }
 
 // Bump off other cars: push apart and lose the closing speed.
-export function bumpCars(c, others, radius = 2.4) {
+export function bumpCars(c, others, radius = 2.4, world) {
+  let bumped = false;
   for (const o of others) {
     const dx = c.x - o.x, dz = c.z - o.z, d = Math.hypot(dx, dz);
     if (d >= radius || d < 1e-6 || Math.abs(c.y - o.y) > 3) continue;
     const nx = dx/d, nz = dz/d, into = c.vx*nx + c.vz*nz;
     c.x += nx*(radius-d); c.z += nz*(radius-d);
     if (into < 0) { c.vx -= nx*into*1.3; c.vz -= nz*into*1.3; }
+    bumped = true;
   }
+  if (bumped && world) { pushCar(world, c); keepClear(world, c); }
 }

@@ -62,7 +62,7 @@ function setTime(h){
  sunDir.set(Math.cos(ang),Math.max(Math.sin(ang),.12),.4).normalize();
  U.night.value=Math.max(S(h,17.4,19.8),1-S(h,5,7));
  sun.color.copy(skyU.sunCol.value);sun.intensity=L(a[4],b[4],f);
- hemi.color.copy(skyU.top.value).lerp(skyU.hor.value,.5);hemi.groundColor.setHex(0x6d685e);hemi.intensity=L(a[5],b[5],f);
+ hemi.color.copy(skyU.top.value).lerp(skyU.hor.value,.5).lerp(cA.setHex(0x7488b8),U.night.value*.85);hemi.groundColor.setHex(0x6d685e);hemi.intensity=L(a[5],b[5],f)+U.night.value*.6;
  renderer.toneMappingExposure=L(a[6],b[6],f);scene.fog.color.copy(skyU.hor.value);
  $('clock').textContent=String(Math.floor(h)).padStart(2,'0')+':'+String(Math.floor(h%1*60)).padStart(2,'0');$('time').value=h;
  if(Math.abs(h-envHour)>.25){envHour=h;refreshEnv();}
@@ -117,8 +117,8 @@ async function start(){
   world=createWorld({walls:city.walls,surfaces,heightAt:city.heightAt});
   streetAt=nearestStreet(city.roads);
  }
- const car=makePlayerCar();car.visible=false;scene.add(car);
- controls=makeControls(camera,canvas,{world,heightAt:city.heightAt,streetAt,car,traffic:()=>life.carList?.filter(m=>m.s)??[]});controls.reset();
+ const car=makePlayerCar();car.visible=false;scene.add(car,car.userData.beam);
+ controls=makeControls(camera,canvas,{world,heightAt:city.heightAt,streetAt,car,traffic:()=>life.carList?.filter(m=>m.s)??[],night:U.night});controls.reset();
  if(NY){camera.position.set(190,150,230);camera.lookAt(0,20,0);}
  applyQuality();addEventListener('resize',applyQuality);setTime(hour);$('loading').hidden=true;
  window.game={city,life,camera,controls,setTime,renderer,scene,world,culls};
@@ -146,7 +146,7 @@ async function start(){
 $('time').oninput=e=>{setTime(+e.target.value);};
 document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>setTime(+b.dataset.t));
 $('auto').onclick=()=>{auto=!auto;$('auto').setAttribute('aria-pressed',auto);};
-document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{controls?.setMode(b.dataset.mode);document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x===b));});
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{controls?.setMode(b.dataset.mode);document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x===b));if(b.dataset.mode!=='orbit'&&innerWidth<700)$('panel').hidden=true;});
 $('reset').onclick=()=>{controls?.reset();document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.mode==='orbit'));};
 $('quality').onclick=()=>{quality=(quality+1)%3;applyQuality();};
 $('sound').onclick=()=>$('sound').setAttribute('aria-pressed',audio.toggle());

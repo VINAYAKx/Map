@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import {createWorld, makeWalker, stepWalker, makeCar, stepCar, bumpCars, FIXED_DT} from '../src/physics.js';
+import {createWorld, makeWalker, stepWalker, makeCar, stepCar, bumpCars, carOverlap, FIXED_DT} from '../src/physics.js';
 const quad = (a, b, c, d) => [...a, ...b, ...c, ...a, ...c, ...d];
 // a wall along x=50, a road, and a 0.15 m kerb beyond z=5
 const walls = new Float32Array(quad([50,0,-200], [50,0,200], [50,30,200], [50,30,-200]));
@@ -29,6 +29,17 @@ const turner = makeCar(0, 0, -60, 0);
 for (let i = 0; i < 90; i++) stepCar(world, turner, {throttle: .6, steer: 0});
 for (let i = 0; i < 60; i++) stepCar(world, turner, {throttle: .4, steer: 1});
 assert(turner.yaw < -.2 && turner.x < -.3, 'right stick turns right: ' + turner.yaw);
+// a 3 m alley: narrower than the car is long, so turning inside it must not push a corner into either side
+const alley = createWorld({walls: new Float32Array([
+  ...quad([-1.5,0,-50], [-1.5,0,50], [-1.5,8,50], [-1.5,8,-50]), ...quad([1.5,0,-50], [1.5,0,50], [1.5,8,50], [1.5,8,-50])])});
+const stuck = makeCar(0, 0, 0, 0);
+let deepest = 0;
+for (let i = 0; i < 1200; i++) {
+  stepCar(alley, stuck, {throttle: i % 200 < 100 ? 1 : -1, steer: i % 300 < 150 ? 1 : -1});
+  deepest = Math.max(deepest, carOverlap(alley, stuck));
+}
+assert(deepest <= .031, 'car never ends a step inside a wall: ' + deepest);
+assert(Math.abs(stuck.z) > 1, 'car can still drive in the alley: ' + stuck.z);
 const me = {x: 0, y: 0, z: 0, vx: 5, vz: 0};
 bumpCars(me, [{x: 1.5, y: 0, z: 0}]);
 assert(me.x <= -.89 && me.vx <= 0, 'traffic pushes the car back');
